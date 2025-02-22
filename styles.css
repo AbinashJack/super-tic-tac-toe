@@ -1,0 +1,97 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    background: #e6f0fa; /* Light blue background */
+    font-family: 'Architects Daughter', cursive;
+}
+
+#game {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    background: rgba(173, 216, 230, 0.9); /* Light blue, semi-transparent */
+    padding: 25px;
+    border: 3px dashed #4682b4; /* Steel blue dashed border */
+    border-radius: 8px;
+}
+
+h1 {
+    font-size: 36px;
+    color: #1e90ff; /* Dodger blue for title */
+    text-align: center;
+    border-bottom: 2px solid #87ceeb; /* Sky blue underline */
+    padding-bottom: 8px;
+}
+
+#game-container {
+    display: grid;
+    grid-template-columns: repeat(3, 150px);
+    grid-template-rows: repeat(3, 150px);
+    gap: 10px;
+}
+
+.small-board {
+    display: grid;
+    grid-template-columns: repeat(3, 48px);
+    grid-template-rows: repeat(3, 48px);
+    gap: 2px;
+    background: #b0e0e6; /* Powder blue for boards */
+    border: 2px solid #4169e1; /* Royal blue border */
+    border-radius: 4px;
+}
+
+.small-board.won {
+    background: #98fb98; /* Pale green for won boards */
+    border-color: #2e8b57; /* Sea green border */
+}
+
+.cell {
+    width: 48px;
+    height: 48px;
+    background: #f0f8ff; /* Alice blue for cells */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    color: #191970; /* Midnight blue for X’s and O’s */
+    cursor: pointer;
+    border: 1px dashed #6495ed; /* Cornflower blue dashed border */
+    border-radius: 3px;
+}
+
+.cell:hover:not(.disabled) {
+    background: #add8e6; /* Light blue hover */
+}
+
+.cell.disabled {
+    background: #b0c4de; /* Light steel blue for disabled */
+    cursor: default;
+}
+
+#status {
+    font-size: 18px;
+    color: #483d8b; /* Dark slate blue for status */
+}
+
+#reset {
+    padding: 8px 20px;
+    font-size: 16px;
+    color: #fff;
+    background: #ff6347; /* Tomato red for reset button */
+    border: 2px solid #cd5c5c; /* Indian red border */
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#reset:hover {
+    background: #ff4500; /* Orange red hover */
+}
