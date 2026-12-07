@@ -101,7 +101,27 @@ h1 {
     color: #483d8b; /* Dark slate blue for status */
 }
 
+#controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    color: #483d8b;
+}
+
+#mode {
+    font-family: inherit;
+    font-size: 15px;
+    padding: 6px 8px;
+    color: #191970;
+    background: #f0f8ff;
+    border: 2px solid #4169e1;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
 #reset {
+    font-family: inherit;
     padding: 8px 20px;
     font-size: 16px;
     color: #fff;
