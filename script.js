@@ -5,6 +5,99 @@ let currentPlayer = 'X';
 let activeBoard = null;
 let smallBoards = Array(9).fill(null).map(() => Array(9).fill(''));
 let bigBoard = Array(9).fill('');
+let gameOver = false;
+
+// --- Computer opponent (plays O) ---
+const modeSelect = document.getElementById('mode');
+const COMPUTER = 'O';
+const HUMAN = 'X';
+let vsComputer = false;
+let computerTimer = null;
+
+const WIN_LINES = [
+    [0,1,2], [3,4,5], [6,7,8], // Rows
+    [0,3,6], [1,4,7], [2,5,8], // Columns
+    [0,4,8], [2,4,6]           // Diagonals
+];
+
+function hasLine(cells, player) {
+    return WIN_LINES.some(w => w.every(i => cells[i] === player));
+}
+
+// Would `player` win this small board by playing `cellIdx` in it?
+function winsSmallBoard(boardIdx, cellIdx, player) {
+    const cells = smallBoards[boardIdx].slice();
+    cells[cellIdx] = player;
+    return hasLine(cells, player);
+}
+
+// Can `player` win this small board in one move?
+function canWinBoardNow(boardIdx, player) {
+    if (bigBoard[boardIdx]) return false;
+    return smallBoards[boardIdx].some((c, i) => c === '' && winsSmallBoard(boardIdx, i, player));
+}
+
+function legalMoves() {
+    const moves = [];
+    for (let b = 0; b < 9; b++) {
+        if (isBoardFinished(b) || (activeBoard !== null && activeBoard !== b)) continue;
+        for (let c = 0; c < 9; c++) {
+            if (smallBoards[b][c] === '') moves.push([b, c]);
+        }
+    }
+    return moves;
+}
+
+// Score a move with simple rules: win boards, block wins, and avoid
+// sending the opponent somewhere good for them.
+function scoreMove(b, c) {
+    let score = Math.random(); // small tie-breaker so it isn't predictable
+    const winsBoard = winsSmallBoard(b, c, COMPUTER);
+
+    if (winsBoard) {
+        const big = bigBoard.slice();
+        big[b] = COMPUTER;
+        if (hasLine(big, COMPUTER)) return 1e6;   // wins the whole game
+        score += 100;
+        if (b === 4) score += 20;                 // centre board is worth more
+    }
+    if (winsSmallBoard(b, c, HUMAN)) score += 60;  // block the human's board win
+
+    // Prefer the centre and corners of a small board
+    if (c === 4) score += 4;
+    else if ([0, 2, 6, 8].includes(c)) score += 2;
+
+    // Where does this move send the human?
+    const targetFinished = c === b ? (winsBoard || smallBoards[b].filter(x => x === '').length === 1)
+                                   : isBoardFinished(c);
+    if (targetFinished) score -= 40;               // free choice for the human
+    else if (canWinBoardNow(c, HUMAN)) score -= 80; // sends them to a board they can win
+
+    return score;
+}
+
+function computerMove() {
+    computerTimer = null;
+    if (gameOver || currentPlayer !== COMPUTER) return;
+    const moves = legalMoves();
+    if (!moves.length) return;
+    let best = moves[0], bestScore = -Infinity;
+    for (const [b, c] of moves) {
+        const s = scoreMove(b, c);
+        if (s > bestScore) { bestScore = s; best = [b, c]; }
+    }
+    makeMove(best[0], best[1], true);
+}
+
+function isComputerTurn() {
+    return vsComputer && currentPlayer === COMPUTER && !gameOver;
+}
+
+function turnText() {
+    const where = activeBoard === null ? 'Any' : activeBoard + 1;
+    const who = isComputerTurn() ? `${currentPlayer}'s turn (computer)` : `${currentPlayer}'s turn`;
+    return `${who} | ${where}`;
+}
 
 // --- Simple sound helper using Web Audio API ---
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -12,6 +105,8 @@ const audioCtx = AudioCtx ? new AudioCtx() : null;
 
 function playTone(frequency = 440, type = 'sine', duration = 0.08, gain = 0.08) {
     if (!audioCtx) return;
+    // browsers start audio suspended until the user interacts with the page
+    if (audioCtx.state === 'suspended') audioCtx.resume();
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     o.type = type;
@@ -49,7 +144,9 @@ function initBoard() {
 }
 
 // Handle a move
-function makeMove(boardIdx, cellIdx) {
+function makeMove(boardIdx, cellIdx, byComputer = false) {
+    // no moves after the game ends, and no clicks while the computer is thinking
+    if (gameOver || (isComputerTurn() && !byComputer)) return;
     // invalid move checks
     if (bigBoard[boardIdx] || smallBoards[boardIdx][cellIdx] || (activeBoard !== null && activeBoard !== boardIdx)) {
         playInvalidSound();
@@ -76,12 +173,15 @@ function makeMove(boardIdx, cellIdx) {
         playSmallWinSound();
     }
 
-    // next active board logic
-    activeBoard = bigBoard[cellIdx] ? null : cellIdx;
+    // next active board logic: if the target board is already won or full, the next player may play anywhere
+    activeBoard = isBoardFinished(cellIdx) ? null : cellIdx;
 
     // check for overall win
     if (checkBigWin()) {
-        status.textContent = `${currentPlayer} wins!`;
+        gameOver = true;
+        status.textContent = vsComputer
+            ? (currentPlayer === COMPUTER ? 'Computer wins!' : 'You win!')
+            : `${currentPlayer} wins!`;
         // highlight big win boards
         highlightBigWin(currentPlayer);
         disableAll();
@@ -89,10 +189,23 @@ function makeMove(boardIdx, cellIdx) {
         return;
     }
 
+    // every small board is won or full and nobody won the big board: draw
+    if (bigBoard.every((_, i) => isBoardFinished(i))) {
+        gameOver = true;
+        status.textContent = "It's a draw!";
+        disableAll();
+        playResetSound();
+        return;
+    }
+
     // switch player
     currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
-    status.textContent = `${currentPlayer}'s turn | ${activeBoard === null ? 'Any' : activeBoard + 1}`;
+    status.textContent = turnText();
     updateBoards();
+
+    if (isComputerTurn()) {
+        computerTimer = setTimeout(computerMove, 500);
+    }
 }
 
 // Update a cell’s display
@@ -123,6 +236,11 @@ function checkBigWin() {
     return wins.some(w => w.every(i => bigBoard[i] === currentPlayer));
 }
 
+// A small board is finished when someone has won it or every cell is filled
+function isBoardFinished(boardIdx) {
+    return Boolean(bigBoard[boardIdx]) || smallBoards[boardIdx].every(c => c !== '');
+}
+
 // Update playable boards
 function updateBoards() {
     Array.from(gameContainer.children).forEach((board, idx) => {
@@ -140,24 +258,19 @@ function disableAll() {
 
 function highlightBigWin(winner) {
     // add a class to the overall game container to allow CSS animation
+    // each won small board keeps the letter of the player who actually won it
     document.getElementById('game').classList.add('big-win');
-    // change all chars to the winning char for nicer effect
-    document.querySelectorAll('.cell').forEach(cell => {
-        const parentBoard = cell.parentElement;
-        const idx = Number(parentBoard.dataset.index);
-        if (bigBoard[idx]) {
-            cell.textContent = winner;
-        }
-    });
 }
 
 // Reset the game
 function resetGame() {
+    if (computerTimer) { clearTimeout(computerTimer); computerTimer = null; }
     currentPlayer = 'X';
     activeBoard = null;
+    gameOver = false;
     smallBoards = Array(9).fill(null).map(() => Array(9).fill(''));
     bigBoard = Array(9).fill('');
-    status.textContent = `${currentPlayer}'s turn | Any`;
+    status.textContent = turnText();
     // clear big-win class if present
     document.getElementById('game').classList.remove('big-win');
     playResetSound();
@@ -166,4 +279,9 @@ function resetGame() {
 
 // Set up event listener and start
 resetBtn.onclick = resetGame;
+modeSelect.onchange = () => {
+    vsComputer = modeSelect.value === 'computer';
+    resetGame();
+};
+vsComputer = modeSelect.value === 'computer'; // browsers may keep the last choice on reload
 initBoard();
